@@ -7,7 +7,7 @@ cucumber-js のステップから `ansible-playbook` を呼んでシナリオを
 | Debian trixie と Node.js 24 | 公式の `node:24-trixie-slim` | Dockerfile の digest（amd64 と arm64 を含む索引） |
 | cucumber-js（`@cucumber/cucumber`） | 13.3.0 | package.json・package-lock.json |
 | Python 3 と Ansible（`ansible`） | 15.1.0（ansible-core 2.22.1） | requirements.txt |
-| ssh・git | Debian のパッケージ | 基のイメージの digest と同じ時点の Debian |
+| ssh・git | Debian のパッケージ | 固定していない（イメージを作ったときの Debian trixie の版） |
 
 ユーザーは `node`（root ではない）。
 
