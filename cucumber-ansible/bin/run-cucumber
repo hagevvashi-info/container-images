@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# 今のディレクトリ（cucumber-js のプロジェクト。package.json がある場所）でシナリオを流す。引数は cucumber-js に渡す。
+#
+# イメージに入れた cucumber-js を使う。ステップの定義が import する @cucumber/cucumber と、それを流す cucumber-js が
+# 同じものになるよう、イメージの node_modules をプロジェクトにつなぐ。
+# プロジェクトの package.json が求める @cucumber/cucumber の版がイメージの版と違えば、流さずに止める。
+set -euo pipefail
+
+home="${CUCUMBER_ANSIBLE_HOME:-/opt/cucumber-ansible}"
+[ -f package.json ] || { echo "package.json がない。cucumber-js のプロジェクトのディレクトリで実行する: $(pwd)" >&2; exit 2; }
+
+image_version="$(node -p "require('${home}/node_modules/@cucumber/cucumber/package.json').version")"
+wanted="$(node -p "const p = require('./package.json'); (p.dependencies || {})['@cucumber/cucumber'] || (p.devDependencies || {})['@cucumber/cucumber'] || ''")"
+if [ "${wanted}" != "${image_version}" ]; then
+  echo "プロジェクトの package.json の @cucumber/cucumber（${wanted:-なし}）が、イメージの版（${image_version}）と違う。同じ版に固定する" >&2
+  exit 2
+fi
+
+if [ -e node_modules ] && [ ! -L node_modules ]; then
+  echo "node_modules がすでにある。イメージの cucumber-js を使うため、消してから流す" >&2
+  exit 2
+fi
+ln -sfn "${home}/node_modules" node_modules
+exec cucumber-js "$@"

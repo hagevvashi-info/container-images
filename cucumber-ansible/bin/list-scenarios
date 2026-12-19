@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# 今のディレクトリの cucumber-js のプロジェクトにあるシナリオ（Examples の行ごと）を、
+# 「ファイル:行」の JSON の配列で標準出力に書く。引数は cucumber-js に渡す（例：--tags 'not @destructive'）。
+# 1 つずつ run-cucumber に渡せば、シナリオごとに別のプロセス（Pod）で流せる。
+set -euo pipefail
+
+messages="$(mktemp)"
+run-cucumber --dry-run --format "message:${messages}" "$@" >/dev/null
+node "${CUCUMBER_ANSIBLE_HOME:-/opt/cucumber-ansible}/list-scenarios.mjs" "${messages}"

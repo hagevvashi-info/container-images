@@ -1,0 +1,8 @@
+{
+  "name": "cucumber-ansible-image",
+  "private": true,
+  "description": "cucumber-ansible イメージに入れる cucumber-js",
+  "dependencies": {
+    "@cucumber/cucumber": "13.3.0"
+  }
+}
