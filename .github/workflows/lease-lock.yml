@@ -1,0 +1,81 @@
+# lease-lock のイメージを amd64 と arm64 で作り、GHCR（ghcr.io/<owner>/lease-lock）に置く。
+#   main への push（lease-lock/ の変更）：sha-<短いハッシュ> と main のタグで置く
+#   lease-lock/v<版> のタグ：<版> のタグでも置く
+#   pull request：作るだけで置かない
+# 参照: https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images
+#       https://docs.docker.com/build/ci/github-actions/multi-platform/ （Build with individual actions and QEMU）
+name: lease-lock
+
+on:
+  push:
+    branches: [main]
+    tags: ["lease-lock/v*"]
+    paths:
+      - "lease-lock/**"
+      - ".github/workflows/lease-lock.yml"
+  pull_request:
+    paths:
+      - "lease-lock/**"
+      - ".github/workflows/lease-lock.yml"
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE: ghcr.io/${{ github.repository_owner }}/lease-lock
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: GHCR にログインする（pull request では置かないのでログインしない）
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: タグとラベルを決める
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=sha
+            type=match,pattern=lease-lock/v(.*),group=1
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - name: 作って置く
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: lease-lock
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: 出どころの証明（attestation）を付ける
+        if: github.event_name != 'pull_request'
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: digest を表示する（使う側はこの digest で指定する）
+        if: github.event_name != 'pull_request'
+        run: echo "${IMAGE}@${DIGEST}" >> "${GITHUB_STEP_SUMMARY}"
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
