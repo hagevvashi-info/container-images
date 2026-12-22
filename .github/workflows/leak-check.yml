@@ -1,0 +1,67 @@
+# 公開してはいけない語（使う側の勤務先などを特定できる名前）が、ファイル・コミットのメッセージ・pull request の
+# 題と本文に入っていないか確かめる。語はリポジトリに置かず、Actions の Secret「LEAK_CHECK_PATTERNS」だけから渡す
+# （1 行に 1 つの拡張正規表現、大文字と小文字は区別しない）。当たったときも、語や当たった行の中身は出さず、
+# ファイルと行の番号、コミットの短いハッシュだけを出す。
+name: leak-check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: 語が入っていないか確かめる
+        env:
+          PATTERNS: ${{ secrets.LEAK_CHECK_PATTERNS }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -u
+          if [ -z "${PATTERNS}" ]; then
+            echo "::error::Secret LEAK_CHECK_PATTERNS が無い（設定してから流し直す）"
+            exit 1
+          fi
+          patterns="${RUNNER_TEMP}/leak-patterns"
+          printf '%s\n' "${PATTERNS}" | sed '/^[[:space:]]*$/d' > "${patterns}"
+          found=0
+
+          # ファイル（git が管理しているもの、文字のファイルだけ）。出すのはファイルと行の番号だけ
+          hits=$(git grep -n -I -i -E -f "${patterns}" -- . | cut -d: -f1,2 || true)
+          if [ -n "${hits}" ]; then
+            echo "${hits}" | while read -r at; do echo "::error::ファイルに当たった: ${at}"; done
+            found=1
+          fi
+
+          # コミットのメッセージ（この push・pull request で増えたもの）
+          if [ -n "${BASE}" ] && git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            range="${BASE}..${HEAD}"
+          else
+            range="${HEAD}"
+          fi
+          for c in $(git rev-list "${range}"); do
+            if git log -1 --format=%B "${c}" | grep -q -i -E -f "${patterns}"; then
+              echo "::error::コミットのメッセージに当たった: $(git rev-parse --short "${c}")"
+              found=1
+            fi
+          done
+
+          # pull request の題と本文
+          if printf '%s\n%s\n' "${PR_TITLE}" "${PR_BODY}" | grep -q -i -E -f "${patterns}"; then
+            echo "::error::pull request の題か本文に当たった"
+            found=1
+          fi
+
+          rm -f "${patterns}"
+          if [ "${found}" -ne 0 ]; then exit 1; fi
+          echo "当たりなし"
