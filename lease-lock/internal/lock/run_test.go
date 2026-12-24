@@ -216,7 +216,7 @@ func TestWatchStopsWorkflowOnStopRequest(t *testing.T) {
 			e.setAnnotation(an.Stop, "人が使う")
 		}
 	}
-	if err := e.r.Watch(ctx, "me", "argo", "wf", 30*time.Second, 180*time.Second); err != nil {
+	if err := e.r.Watch(ctx, "me", "argo", "wf", 30*time.Second, 180*time.Second, 0); err != nil {
 		t.Fatal(err)
 	}
 	if e.shutdown() != "Stop" {
@@ -235,7 +235,7 @@ func TestWatchReleasesAndStopsWhenAgentGoesQuiet(t *testing.T) {
 			e.setAnnotation(an.AgentSeen, fmt.Sprint(n))
 		}
 	}
-	if err := e.r.Watch(ctx, "me", "argo", "wf", 30*time.Second, 180*time.Second); err != nil {
+	if err := e.r.Watch(ctx, "me", "argo", "wf", 30*time.Second, 180*time.Second, 0); err != nil {
 		t.Fatal(err)
 	}
 	if e.shutdown() != "Stop" {
@@ -259,11 +259,48 @@ func TestWatchDoesNotCountBeforeAgentWroteOnce(t *testing.T) {
 			cancel()
 		}
 	}
-	if err := e.r.Watch(c, "me", "argo", "wf", 30*time.Second, 180*time.Second); err != context.Canceled {
+	if err := e.r.Watch(c, "me", "argo", "wf", 30*time.Second, 180*time.Second, 0); err != context.Canceled {
 		t.Fatalf("見張りが途中で終わった: %v", err)
 	}
 	if e.shutdown() != "" || CurrentHolder(e.lease(), e.now) != "me" {
 		t.Fatal("見張られる側が一度も書いていないのに止めた")
+	}
+}
+
+func TestWatchReleasesAndStopsWhenAgentNeverWrites(t *testing.T) {
+	// 見張られる側が動いていない（生存の印が一度も変わらない）。agentFirst（600 秒）たったら手放して止める
+	e := newEnv(t, heldBy("me", 9000, "x"))
+	e.setAnnotation(an.AgentSeen, "前の値")
+	if err := e.r.Watch(ctx, "me", "argo", "wf", 30*time.Second, 180*time.Second, 600*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if e.shutdown() != "Stop" {
+		t.Fatal("Workflow が止まっていない")
+	}
+	if CurrentHolder(e.lease(), e.now) != "" {
+		t.Fatal("権利を手放していない")
+	}
+	if d := e.now.Sub(t0); d < 600*time.Second || d > 630*time.Second {
+		t.Errorf("止めた時が違う（%v。600 秒の後の最初の読みのはず）", d)
+	}
+}
+
+func TestWatchFirstLimitDoesNotFireAfterAgentWrote(t *testing.T) {
+	// 一度変われば、agentFirst は数えない（変わり続ける間は止めない）
+	e := newEnv(t, heldBy("me", 9000, "x"))
+	c, cancel := context.WithCancel(ctx)
+	defer cancel()
+	e.onSleep = func(n int) {
+		e.setAnnotation(an.AgentSeen, fmt.Sprint(n))
+		if n == 40 { // 1200 秒
+			cancel()
+		}
+	}
+	if err := e.r.Watch(c, "me", "argo", "wf", 30*time.Second, 180*time.Second, 600*time.Second); err != context.Canceled {
+		t.Fatalf("見張りが途中で終わった: %v", err)
+	}
+	if e.shutdown() != "" || CurrentHolder(e.lease(), e.now) != "me" {
+		t.Fatal("見張られる側が書き続けているのに止めた")
 	}
 }
 
@@ -276,7 +313,7 @@ func TestWatchDoesNotWriteHeartbeatForOtherHolder(t *testing.T) {
 			cancel()
 		}
 	}
-	_ = e.r.Watch(c, "me", "argo", "wf", 30*time.Second, 180*time.Second)
+	_ = e.r.Watch(c, "me", "argo", "wf", 30*time.Second, 180*time.Second, 0)
 	if v := e.lease().Annotations[an.HolderSeen]; v != "" {
 		t.Fatalf("ほかの持ち主の Lease に印を書いた: %q", v)
 	}

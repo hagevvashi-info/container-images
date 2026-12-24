@@ -45,6 +45,7 @@ func main() {
 	wfNamespace := fs.String("workflow-namespace", "", "watch：止める Workflow の名前空間（必須）")
 	workflow := fs.String("workflow", "", "watch：止める Workflow の名前（必須）")
 	agentStale := fs.Int("agent-stale-seconds", 180, "watch：見張られる側の生存の印がこの秒数変わらなければ、止まったものとして手放す")
+	agentFirst := fs.Int("agent-first-seconds", 0, "watch：見張られる側の生存の印が、見張りを始めてからこの秒数一度も変わらなければ、動いていないものとして手放す（0 なら見ない）")
 	_ = fs.Parse(os.Args[2:])
 
 	need := func(v *string, flagName string) {
@@ -130,7 +131,7 @@ func main() {
 			os.Exit(1)
 		}
 		r.Dynamic = dyn
-		err = r.Watch(ctx, *holder, *wfNamespace, *workflow, every(30), sec(*agentStale))
+		err = r.Watch(ctx, *holder, *wfNamespace, *workflow, every(30), sec(*agentStale), sec(*agentFirst))
 	default:
 		usage()
 	}

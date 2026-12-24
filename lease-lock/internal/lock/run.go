@@ -146,10 +146,13 @@ func (r *Runner) StopWorkflow(ctx context.Context, namespace, name string) error
 //   - 止めてほしいの注記が書かれたら、Workflow を止めて終わる。
 //   - 見張られる側の生存の印が一度変わった後に agentStale 変わらなければ（見張られる側が途中で止まった）、
 //     権利を手放してから Workflow を止めて終わる。
+//   - agentFirst が 0 より大きく、見張られる側の生存の印が見張りを始めてから agentFirst の間一度も変わらなければ
+//     （見張られる側が動いていない）、同じく権利を手放してから Workflow を止めて終わる。
 //
 // Lease を読めない間は、次の読みで確かめる。
-func (r *Runner) Watch(ctx context.Context, holder, wfNamespace, workflow string, interval, agentStale time.Duration) error {
+func (r *Runner) Watch(ctx context.Context, holder, wfNamespace, workflow string, interval, agentStale, agentFirst time.Duration) error {
 	var agent Unchanged
+	started := r.Now()
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -170,6 +173,13 @@ func (r *Runner) Watch(ctx context.Context, holder, wfNamespace, workflow string
 		// 見張られる側は、起きた直後はまだ書いていない。一度変わったのを見てから数える
 		if mine && agent.Changes > 0 && quiet >= agentStale {
 			r.Logf("見張られる側の生存の印が %d 秒変わらない（途中で止まった）。権利を手放し、Workflow %s を止める", int(quiet.Seconds()), workflow)
+			if err := r.Release(ctx, holder); err != nil {
+				r.Logf("手放せなかった（%v）", err)
+			}
+			return r.StopWorkflow(ctx, wfNamespace, workflow)
+		}
+		if mine && agentFirst > 0 && agent.Changes == 0 && now.Sub(started) >= agentFirst {
+			r.Logf("見張られる側の生存の印が、見張りを始めてから %d 秒一度も変わらない（動いていない）。権利を手放し、Workflow %s を止める", int(now.Sub(started).Seconds()), workflow)
 			if err := r.Release(ctx, holder); err != nil {
 				r.Logf("手放せなかった（%v）", err)
 			}
