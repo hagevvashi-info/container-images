@@ -4,7 +4,7 @@
 
 | イメージ | ディレクトリ | 何か |
 | --- | --- | --- |
-| `ghcr.io/hagevvashi-info/cucumber-ansible` | [cucumber-ansible/](cucumber-ansible/) | cucumber-js のステップから `ansible-playbook` を呼ぶシナリオを流す道具 |
+| `ghcr.io/hagevvashi-info/cucumber-ansible` | [cucumber-ansible/](cucumber-ansible/) | cucumber-js のステップから `ansible-playbook` を呼ぶシナリオと、リポジトリの静的な確かめ（Go・kustomize・ansible-lint）を流す道具 |
 | `ghcr.io/hagevvashi-info/lease-lock` | [lease-lock/](lease-lock/) | Kubernetes の Lease 1 つを持ち主が 1 人だけの権利として取る・手放す・見張る道具と、Wake on LAN のマジックパケットを送る道具 |
 
 ## 決まり
